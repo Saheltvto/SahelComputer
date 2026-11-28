@@ -124,8 +124,13 @@
   // ---------- لحظه‌ای (Supabase Realtime) ----------
   // اگر جدول‌ها در publication فعال باشند، پیام‌ها بدون تأخیر می‌رسند؛ در غیر این صورت پیام‌رسان با polling کار می‌کند.
   // فعال‌سازی (یک بار در SQL Editor):  alter publication supabase_realtime add table kt_messages, kt_files;
-  var rt = { ws: null, ref: 0, hb: null, ok: false, events: 0, tries: 0, timer: null, tk: '', on: false, fns: [] };
+  var rt = { key: '', ws: null, ref: 0, hb: null, ok: false, events: 0, tries: 0, timer: null, tk: '', on: false, fns: [] };
   function rtEmit(o) { rt.fns.forEach(function (f) { try { f(o); } catch (e) {} }); }
+  function rtSend(o) {
+    if (!rt.ws || !rt.ok || rt.ws.readyState !== 1) return false;
+    o.topic = 'realtime:sahel-msgr'; o.ref = String(++rt.ref);
+    try { rt.ws.send(JSON.stringify(o)); return true; } catch (e) { return false; }
+  }
   function rtClose() { try { rt.ws && rt.ws.close(); } catch (e) {} }
   function rtConnect() {
     if (!rt.on || rt.ws || !configured || !session || !('WebSocket' in window) || navigator.onLine === false) return;
@@ -137,7 +142,7 @@
       function send(o) { try { ws.send(JSON.stringify(o)); } catch (e) {} }
       ws.onopen = function () {
         send({ topic: topic, event: 'phx_join', ref: String(++rt.ref), payload: {
-          config: { broadcast: { ack: false, self: false }, presence: { key: '' },
+          config: { broadcast: { ack: false, self: false }, presence: { key: rt.key || '' },
                     postgres_changes: [{ event: '*', schema: 'public', table: 'kt_messages' }, { event: '*', schema: 'public', table: 'kt_files' }] },
           access_token: tk } });
         rt.hb = setInterval(function () {
@@ -150,12 +155,19 @@
         if (m.topic !== topic) return;
         if (m.event === 'phx_reply') {
           var okk = m.payload && m.payload.status === 'ok';
-          if (okk && !rt.ok) { rt.ok = true; rt.tries = 0; rtEmit({ type: 'status', ok: true }); }
+          if (okk && !rt.ok) { rt.ok = true; rt.tries = 0; rtEmit({ type: 'status', ok: true }); if (rt.key) rtSend({ event: 'presence', payload: { type: 'presence', event: 'track', payload: { user: rt.key, at: Date.now() } } }); }
           if (!okk) { rt.ok = false; rtEmit({ type: 'status', ok: false }); rtClose(); }
         } else if (m.event === 'postgres_changes') {
           var d = m.payload && m.payload.data; if (!d) return;
           rt.events++;
           rtEmit({ type: 'change', table: d.table, op: d.type, record: d.record || null, old: d.old_record || null });
+        } else if (m.event === 'broadcast') {
+          var bp = m.payload || {};
+          rtEmit({ type: 'broadcast', event: bp.event, payload: bp.payload || {} });
+        } else if (m.event === 'presence_state') {
+          rtEmit({ type: 'presence', state: Object.keys(m.payload || {}) });
+        } else if (m.event === 'presence_diff') {
+          rtEmit({ type: 'presence', joins: Object.keys((m.payload && m.payload.joins) || {}), leaves: Object.keys((m.payload && m.payload.leaves) || {}) });
         } else if (m.event === 'system' && m.payload && m.payload.status === 'error') {
           rt.ok = false; rtEmit({ type: 'status', ok: false });
         } else if (m.event === 'phx_error' || m.event === 'phx_close') { rtClose(); }
@@ -176,8 +188,11 @@
     configured: configured,
     ready: function () { return configured && !!session; },
 
+    signedUrl: function (path) { return signPaths([path]).then(function () { return (signCache[path] && signCache[path].url) || ''; }); },
+    // ارسال رویداد سبک (در حال نوشتن، رسید دریافت) از کانال لحظه‌ای
+    broadcast: function (event, payload) { return rtSend({ event: 'broadcast', payload: { type: 'broadcast', event: event, payload: payload } }); },
     // اشتراک در رویدادهای لحظه‌ای؛ fn({type:'change'|'status', ...})
-    onChange: function (fn) { rt.fns.push(fn); rt.on = true; rtConnect(); },
+    onChange: function (fn, presenceKey) { rt.fns.push(fn); if (presenceKey) rt.key = String(presenceKey); rt.on = true; rtConnect(); },
     realtime: function () { return { ok: rt.ok, events: rt.events }; },
 
     contacts: function () {
@@ -222,8 +237,8 @@
     },
 
     send: function (uid, cid, text) {
-      return rest('kt_messages', { method: 'POST', prefer: 'return=minimal',
-        body: { sender_id: String(uid), receiver_id: String(cid), text: String(text) } });
+      return rest('kt_messages', { method: 'POST', prefer: 'return=representation',
+        body: { sender_id: String(uid), receiver_id: String(cid), text: String(text) } }).then(function (rows) { return rows && rows[0] ? rows[0] : null; });
     },
 
     // آپلود مستقیم خود فایل (بدون تبدیل به base64) با نوار پیشرفت
@@ -253,8 +268,8 @@
           x.send(file);
         });
       }).then(function () {
-        return rest('kt_files', { method: 'POST', prefer: 'return=minimal',
-          body: { sender_id: String(uid), receiver_id: String(cid), file_name: name, mime_type: type, path: path, size: file.size } });
+        return rest('kt_files', { method: 'POST', prefer: 'return=representation',
+          body: { sender_id: String(uid), receiver_id: String(cid), file_name: name, mime_type: type, path: path, size: file.size } }).then(function (rows) { return rows && rows[0] ? rows[0] : null; });
       });
     },
 
