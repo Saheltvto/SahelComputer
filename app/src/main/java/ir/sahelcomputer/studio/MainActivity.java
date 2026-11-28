@@ -223,6 +223,14 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
+                // خطای شبکه در صفحهٔ اصلی ← به‌جای صفحهٔ خطای سیستم، صفحهٔ زیبای آفلاین
+                if (request.isForMainFrame() && !request.getUrl().getPath().endsWith("/offline.html")) {
+                    view.loadUrl(ORIGIN + "/offline.html?from=" + Uri.encode(request.getUrl().toString()));
+                }
+            }
+
+            @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 runOnUiThread(new Runnable() {
                     @Override
