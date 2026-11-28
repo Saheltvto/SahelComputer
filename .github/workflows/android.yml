@@ -31,7 +31,7 @@ jobs:
           A=app/src/main/assets
           rm -rf "$A"
           mkdir -p "$A"
-          cp login.html dashboard.html manifest.json "$A"/
+          cp login.html dashboard.html offline.html manifest.json "$A"/
           cp -r css js assets "$A"/
 
       - name: Use private signing key (optional)
