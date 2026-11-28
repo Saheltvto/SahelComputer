@@ -1,10 +1,11 @@
 // ===== سرویس‌ورکر ساحل — کش کامل آفلاین (نسخهٔ ۴) =====
 // استراتژی: اول کش (فوری، حتی وقتی گیت‌هاب فیلتر است) + به‌روزرسانی در پس‌زمینه
-const CACHE_NAME = 'sahel-dashboard-shell-v19';
+const CACHE_NAME = 'sahel-dashboard-shell-v20';
 const SHELL_FILES = [
   './',
   './index.html',
   './login.html',
+  './offline.html',
   './dashboard.html',
   './css/style.css',
   './css/messenger.css',
@@ -76,6 +77,9 @@ async function cacheFirst(event, sameOrigin) {
     return await network;
   } catch (e) {
     if (req.mode === 'navigate') {
+      // هیچ نسخهٔ کش‌شده‌ای نیست و اینترنت هم قطع است ← صفحهٔ زیبای «اتصال به شبکه ندارید»
+      const off = await cache.match('./offline.html');
+      if (off) return off;
       const fallback = await cache.match('./login.html');
       if (fallback) return fallback;
     }
@@ -99,6 +103,8 @@ self.addEventListener('fetch', (event) => {
 
   // بقیهٔ دامنه‌ها (script.google.com، تصاویر درایو و ...) دست‌نخورده
   if (url.origin !== self.location.origin) return;
+  // درخواست‌های بررسی اتصال (از offline.html) مستقیم به شبکه می‌روند، نه کش
+  if (url.searchParams.has('_probe')) return;
 
   event.respondWith(cacheFirst(event, true));
 });
