@@ -37,6 +37,7 @@ import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -50,6 +51,8 @@ public class MainActivity extends Activity {
     static final String START_URL = ORIGIN + "/dashboard.html";
         static final String SITE_URL = "https://saheltvto.github.io/SahelComputer/";
     private static final int REQ_FILE = 11;
+    private static final int REQ_CAM = 12;
+    private Uri camUri;
 
     /** وقتی برنامه روی صفحه است، اعلان پس‌زمینه نشان داده نمی‌شود */
     static volatile boolean visible = false;
@@ -178,6 +181,7 @@ public class MainActivity extends Activity {
                    if (isMain) {
                 String p = u.getPath();
                 if (p != null && p.endsWith("/index.html")) {
+                    if (offlineNow()) { showOffline(); return true; }
                     openExternal(Uri.parse(SITE_URL)); // لوگوی ساحل ← وب‌سایت ساحل
                     return true;
                 }
@@ -189,10 +193,27 @@ public class MainActivity extends Activity {
             return false;
         }
         if (isMain) {
+            if (offlineNow()) { showOffline(); return true; }
             openExternal(u);
             return true;
         }
         return false;
+    }
+
+    /** اینترنت قطع است؟ */
+    private boolean offlineNow() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            android.net.NetworkInfo ni = cm.getActiveNetworkInfo();
+            return ni == null || !ni.isConnected();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** به‌جای صفحهٔ خطای مرورگر، صفحهٔ زیبای «اتصال به شبکه ندارید» (با برگشت خودکار به کارتابل) */
+    private void showOffline() {
+        webView.loadUrl(ORIGIN + "/offline.html?from=" + Uri.encode(START_URL));
     }
 
     void openExternal(Uri u) {
@@ -247,6 +268,11 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView w, ValueCallback<Uri[]> cb, FileChooserParams params) {
                 if (fileCb != null) fileCb.onReceiveValue(null);
                 fileCb = cb;
+                // دکمهٔ «دوربین» (capture) ← مستقیم دوربین، نه گالری
+                if (params.isCaptureEnabled() && wantsImage(params.getAcceptTypes())) {
+                    openCamera();
+                    return true;
+                }
                 try {
                     startActivityForResult(params.createIntent(), REQ_FILE);
                 } catch (Exception e) {
@@ -487,9 +513,48 @@ public class MainActivity extends Activity {
         cb.done(ok);
     }
 
+    private boolean wantsImage(String[] types) {
+        if (types == null || types.length == 0) return true;
+        for (String t : types) if (t == null || t.isEmpty() || t.startsWith("image")) return true;
+        return false;
+    }
+
+    /** باز کردن دوربین و برگرداندن عکس گرفته‌شده به صفحه */
+    private void openCamera() {
+        withPermissions(new String[]{Manifest.permission.CAMERA}, new PermCb() {
+            @Override
+            public void done(boolean granted) {
+                if (!granted) { cancelFile(); return; }
+                try {
+                    File dir = new File(getCacheDir(), "shared");
+                    dir.mkdirs();
+                    File f = new File(dir, "cam-" + System.currentTimeMillis() + ".jpg");
+                    camUri = androidx.core.content.FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".files", f);
+                    Intent i = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+                    i.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, camUri);
+                    i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivityForResult(i, REQ_CAM);
+                } catch (Exception e) {
+                    cancelFile();
+                }
+            }
+        });
+    }
+
+    private void cancelFile() {
+        if (fileCb != null) { fileCb.onReceiveValue(null); fileCb = null; }
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_CAM) {
+            if (fileCb != null) {
+                fileCb.onReceiveValue(resultCode == RESULT_OK && camUri != null ? new Uri[]{camUri} : null);
+                fileCb = null;
+            }
+            return;
+        }
         if (requestCode == REQ_FILE && fileCb != null) {
             Uri[] res = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
             fileCb.onReceiveValue(res);
