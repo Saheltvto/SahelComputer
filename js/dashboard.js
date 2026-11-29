@@ -61,7 +61,7 @@ function avatarHtml(photo, text, size) {
   const m = url.match(/lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
   const fb = m ? 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w' + (size || 200) : '';
   const img = url
-    ? `<img class="avatar-img" src="${escAttr(url)}" data-fb="${escAttr(fb)}" alt="" referrerpolicy="no-referrer" onerror="if(this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.remove();}">`
+    ? `<img class="avatar-img" loading="lazy" decoding="async" src="${escAttr(url)}" data-fb="${escAttr(fb)}" alt="" referrerpolicy="no-referrer" onerror="if(this.dataset.fb){this.src=this.dataset.fb;this.dataset.fb='';}else{this.remove();}">`
     : '';
   return `<span class="avatar-txt">${escHtml(text)}</span>${img}`;
 }

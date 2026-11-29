@@ -89,4 +89,4 @@ async function loadWeather() {
 
 loadDate();
 loadWeather();
-setInterval(loadWeather, 600000); // هر ۱۰ دقیقه
+setInterval(function () { if (!document.hidden) loadWeather(); }, 600000); // هر ۱۰ دقیقه

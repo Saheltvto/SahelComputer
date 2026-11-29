@@ -1291,8 +1291,10 @@
       if (n !== prev && !S.open) loadContacts(false);
     }).catch(function () {});
   }
+  var tickN = 0;
   setInterval(function () {
     if (document.hidden || !me()) return;
+    if (!S.open && (tickN++ % 5)) return; // وقتی پیام‌رسان بسته است، هر ۵ ثانیه یک بار بررسی
     var now = Date.now(), be = S.be, live = rtLive();
     if (S.open) {
       if (S.contact && now - S.lastThread > (live ? 15000 : be.pollMs)) refreshThread(false);
