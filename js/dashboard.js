@@ -215,7 +215,46 @@ function showApp(url) {
     if (on && nameEl) nameEl.textContent = t.querySelector('.am-title').textContent;
   });
   try { sessionStorage.setItem('sahel_last_app', url); } catch (e) {}
+  setTimeout(wsCheck, 0);
 }
+
+
+/* ===== آفلاین: به‌جای صفحهٔ خطای مرورگر (با آدرس دیپلوی)، صفحهٔ «اتصال به شبکه ندارید» ===== */
+let wsOffEl = null;
+function wsCurrent() { return Object.keys(wsFrames).filter(u => wsFrames[u].style.display === 'block')[0] || ''; }
+function wsOffShow() {
+  const host = workspaceFrame.parentNode;
+  if (!wsOffEl) {
+    if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+    wsOffEl = document.createElement('div');
+    wsOffEl.style.cssText = 'position:absolute;inset:0;z-index:60;background:var(--bg,#fff)';
+    wsOffEl.innerHTML = '<iframe src="offline.html?embed=1" title="اتصال به شبکه ندارید" style="width:100%;height:100%;border:0;display:block"></iframe>';
+    host.appendChild(wsOffEl);
+  }
+  wsOffEl.style.display = 'block';
+}
+function wsOffHide() { if (wsOffEl) wsOffEl.style.display = 'none'; }
+function wsProbe(url) {
+  if (navigator.onLine === false) return Promise.resolve(false);
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 7000);
+  return fetch(url, { mode: 'no-cors', cache: 'no-store', signal: c.signal })
+    .then(() => true, () => false)
+    .then(ok => { clearTimeout(t); return ok; });
+}
+function wsCheck() {
+  const url = wsCurrent(); if (!url) { wsOffHide(); return; }
+  wsProbe(url).then(ok => {
+    if (wsCurrent() !== url) return;
+    if (!ok) { wsOffShow(); return; }
+    if (wsOffEl && wsOffEl.style.display !== 'none') {   // اینترنت برگشت ← اپ را دوباره بارگذاری کن
+      wsOffHide();
+      const f = wsFrames[url]; if (f) f.src = url;
+    }
+  });
+}
+window.addEventListener('online', () => setTimeout(wsCheck, 400));
+window.addEventListener('message', (e) => { if (e.data && e.data.sahel === 'offline-retry') wsCheck(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && wsOffEl && wsOffEl.style.display !== 'none') wsCheck(); });
 
 // به‌جای نوار تب زیر نوار بالا، یک کپسول کوچک در نوار بالا + منوی بازشو
 function renderAppTabs(apps) {
