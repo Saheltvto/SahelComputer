@@ -89,8 +89,10 @@
     if (p && new URL(p, location.href).origin === location.origin && !/offline\.html/.test(p)) target = p;
   } catch (e) {}
 
-  function go() { location.replace(target); }
+  var EMBED = /[?&]embed=1/.test(location.search);
+  function go() { if (EMBED) { try { parent.postMessage({ sahel: 'offline-retry' }, '*'); } catch (e) {} } else location.replace(target); }
   function probe() {
+    if (EMBED) { btn.classList.add('spin'); stt.textContent = 'در حال بررسی اتصال…'; go(); setTimeout(function () { btn.classList.remove('spin'); stt.textContent = 'هنوز اتصال برقرار نیست'; }, 2500); return; }
     if (busy) return; busy = true; btn.classList.add('spin'); stt.textContent = 'در حال بررسی اتصال…';
     var c = new AbortController(), t = setTimeout(function () { c.abort(); }, 6000);
     if (navigator.onLine === false) { clearTimeout(t); busy = false; btn.classList.remove('spin'); stt.textContent = 'هنوز اتصال برقرار نیست'; return; }
@@ -104,7 +106,7 @@
   }
   btn.addEventListener('click', probe);
   window.addEventListener('online', probe);
-  setInterval(function () { if (navigator.onLine !== false) probe(); }, 8000);
+  if (!EMBED) setInterval(function () { if (navigator.onLine !== false) probe(); }, 8000);
 })();
 </script>
 </body>
