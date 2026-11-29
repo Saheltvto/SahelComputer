@@ -34,6 +34,7 @@ public class Poller extends JobService {
         }
         JobInfo info = new JobInfo.Builder(JOB_ID, new ComponentName(c, Poller.class))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setRequiresBatteryNotLow(true)   // وقتی باتری کم است بررسی نکند
                 .setPeriodic(15 * 60 * 1000L)
                 .setPersisted(true)
                 .build();

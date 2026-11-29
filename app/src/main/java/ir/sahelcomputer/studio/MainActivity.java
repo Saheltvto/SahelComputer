@@ -122,6 +122,8 @@ public class MainActivity extends Activity {
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         s.setTextZoom(100);
+        s.setSafeBrowsingEnabled(false); // هر بار بررسی گوگل پلی را حذف می‌کند ← بارگذاری سریع‌تر (فقط محتوای خود برنامه باز می‌شود)
+        webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true); // وقتی دیده نمی‌شود، اولویت و رم کمتر
         s.setUserAgentString(s.getUserAgentString() + " SahelStudio/1.0");
 
         CookieManager cm = CookieManager.getInstance();
@@ -591,11 +593,13 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         visible = true;
+        webView.resumeTimers();
     }
 
     @Override
     protected void onStop() {
         visible = false;
+        webView.pauseTimers(); // تایمرهای جاوااسکریپت در پس‌زمینه متوقف ← باتری و پردازنده؛ اعلان‌ها با Poller می‌آیند
         super.onStop();
     }
 
@@ -609,6 +613,12 @@ public class MainActivity extends Activity {
     protected void onPause() {
         webView.onPause();
         super.onPause();
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_RUNNING_LOW) webView.clearCache(false); // فقط کش حافظه؛ فایل‌های برنامه می‌مانند
     }
 
     @Override
