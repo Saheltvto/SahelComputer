@@ -251,6 +251,16 @@ public class MainActivity extends Activity {
                 if (request.isForMainFrame() && !request.getUrl().getPath().endsWith("/offline.html")) {
                     view.loadUrl(ORIGIN + "/offline.html?from=" + Uri.encode(request.getUrl().toString()));
                 }
+                // خطای شبکه در قاب (دیپلوی گوگل): فقط همین‌جا صفحهٔ آفلاین نشان بده؛ اگر از کش لود شود خطایی نیست
+                if (!request.isForMainFrame()) {
+                    int c = error.getErrorCode();
+                    if (c == ERROR_HOST_LOOKUP || c == ERROR_CONNECT || c == ERROR_TIMEOUT || c == ERROR_IO) {
+                        String u = request.getUrl().toString();
+                        if (u.contains("script.google.com") || u.contains("googleusercontent.com")) {
+                            view.evaluateJavascript("window.sahelFrameError&&window.sahelFrameError(" + org.json.JSONObject.quote(u) + ")", null);
+                        }
+                    }
+                }
             }
 
             @Override
