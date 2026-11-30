@@ -219,8 +219,14 @@ function showApp(url) {
 }
 
 
-/* ===== آفلاین: به‌جای صفحهٔ خطای مرورگر (با آدرس دیپلوی)، صفحهٔ «اتصال به شبکه ندارید» ===== */
+/* ===== آفلاین =====
+   صفحهٔ «اتصال به شبکه ندارید» فقط جای صفحهٔ خطای واقعی می‌آید:
+   • اپ/ویندوز: خود برنامه خطای بارگذاری قاب را خبر می‌دهد (sahelFrameError)؛ اگر دیپلوی از کش لود شود هیچ خطایی نیست و صفحهٔ آفلاین نمی‌آید.
+   • وب/PWA: فقط اگر این دیپلوی هیچ‌وقت با موفقیت باز نشده باشد (بار اول) و اینترنت نباشد. */
 let wsOffEl = null;
+const wsErr = {};
+function wsNative() { return !!(window.SahelPlatform || window.SahelNative || window.sahelDesktop); }
+function wsOkKey(u) { return 'sahel_app_ok_' + u; }
 function wsCurrent() { return Object.keys(wsFrames).filter(u => wsFrames[u].style.display === 'block')[0] || ''; }
 function wsOffShow() {
   const host = workspaceFrame.parentNode;
@@ -234,6 +240,7 @@ function wsOffShow() {
   wsOffEl.style.display = 'block';
 }
 function wsOffHide() { if (wsOffEl) wsOffEl.style.display = 'none'; }
+function wsOffVisible() { return !!(wsOffEl && wsOffEl.style.display !== 'none'); }
 function wsProbe(url) {
   if (navigator.onLine === false) return Promise.resolve(false);
   const c = new AbortController(), t = setTimeout(() => c.abort(), 7000);
@@ -241,20 +248,33 @@ function wsProbe(url) {
     .then(() => true, () => false)
     .then(ok => { clearTimeout(t); return ok; });
 }
+function wsReload(url) { delete wsErr[url]; wsOffHide(); const f = wsFrames[url]; if (f) f.src = url; }
+// برنامهٔ اندروید/ویندوز: بارگذاری یک قاب واقعاً خطا داد
+window.sahelFrameError = function (failedUrl) {
+  const base = String(failedUrl || '').split('?')[0];
+  const key = Object.keys(wsFrames).filter(u => base && (u.split('?')[0] === base || base.indexOf(u.split('?')[0]) === 0))[0];
+  if (!key) return;
+  wsErr[key] = 1;
+  if (wsCurrent() === key) wsOffShow();
+};
 function wsCheck() {
   const url = wsCurrent(); if (!url) { wsOffHide(); return; }
-  wsProbe(url).then(ok => {
+  if (wsErr[url]) { wsOffShow(); return; }
+  if (wsNative() || localStorage.getItem(wsOkKey(url))) return;      // قبلاً باز شده ← از کش می‌آید
+  wsProbe(url).then(ok => {                                          // بار اول (وب)
     if (wsCurrent() !== url) return;
-    if (!ok) { wsOffShow(); return; }
-    if (wsOffEl && wsOffEl.style.display !== 'none') {   // اینترنت برگشت ← اپ را دوباره بارگذاری کن
-      wsOffHide();
-      const f = wsFrames[url]; if (f) f.src = url;
-    }
+    if (ok) { try { localStorage.setItem(wsOkKey(url), '1'); } catch (e) {} if (wsOffVisible()) wsReload(url); }
+    else wsOffShow();
   });
 }
-window.addEventListener('online', () => setTimeout(wsCheck, 400));
-window.addEventListener('message', (e) => { if (e.data && e.data.sahel === 'offline-retry') wsCheck(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && wsOffEl && wsOffEl.style.display !== 'none') wsCheck(); });
+function wsRetry() {
+  const url = wsCurrent(); if (!url) return;
+  if (wsNative()) { if (navigator.onLine !== false) wsReload(url); return; }
+  wsProbe(url).then(ok => { if (!ok) return; try { localStorage.setItem(wsOkKey(url), '1'); } catch (e) {} wsReload(url); });
+}
+window.addEventListener('online', () => { if (wsOffVisible()) setTimeout(wsRetry, 400); });
+window.addEventListener('message', (e) => { if (e.data && e.data.sahel === 'offline-retry') wsRetry(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && wsOffVisible() && navigator.onLine !== false) wsRetry(); });
 
 // به‌جای نوار تب زیر نوار بالا، یک کپسول کوچک در نوار بالا + منوی بازشو
 function renderAppTabs(apps) {
